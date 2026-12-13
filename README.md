@@ -49,6 +49,7 @@ https://cdn.jsdelivr.net/gh/River-1024/Loon@main/plugins/ykc-ykccn.plugin
 - 脚本仅作用于云快充小程序的 API 域名，不影响其他 App。
 - 插件启用后若小程序有缓存，建议杀掉小程序重进一次。
 - 脚本文件：[`scripts/ykc.js`](scripts/ykc.js)
+- 插件图标取自云快充官方 App（App Store 公开图标），版权归江苏云快充新能源科技有限公司所有，仅用于识别插件用途。
 
 ## 文件结构
 
