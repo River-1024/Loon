@@ -1,0 +1,21 @@
+#!name=云快充充电 去广告测试版
+#!desc=默认测试隐藏抽奖礼盒。广告视频素材拦截默认关闭，可在插件参数中单独打开。请勿与正式插件同时启用。
+#!system=ios
+#!loon_version=3.5.1(978)
+#!icon=https://raw.githubusercontent.com/River-1024/Loon/main/icons/ykc.png
+#!author=River-1024
+#!homepage=https://github.com/River-1024/Loon/tree/ykc-ad-test
+#!date=2026-12-13
+
+[Argument]
+blockAdVideo = switch,false,type=boolean,tag=拦截微信广告视频素材,desc=只用于短时测试；可能影响其他小程序的同路径广告素材；不保证移除广告卡片
+
+[Script]
+http-response ^https:\/\/hanguw\.ykccn\.com\/api\/guz\/app\/(?:index\/(?:listAds|listQuickEntries|queryEnterpriseWeChatConfig)|marketing\/(?:activity\/guide|user-growth-task\/detail|marketing-card\/common\/query)|common\/view\/fetchPageComponent|premium-service\/tab-bar|user\/center) script-path=https://raw.githubusercontent.com/River-1024/Loon/ykc-ad-test/scripts/ykc-lottery-test.js, requires-body=true, max-size=1048576, timeout=60, tag=云快充礼盒测试
+
+[Rewrite]
+^https:\/\/api\.ychxing\.com\/dsp\/advertising\/ url reject
+request if ${blockAdVideo} == true && ${url} ~= /^https:\/\/wxsmw\.wxs\.qq\.com\/131\/20210\/snssvpdownload\/SH\/reserved\/ads_svp_video__[^\/?]+\.mp4(?:\?|$)/ then reject(404)
+
+[Mitm]
+hostname = %APPEND% hanguw.ykccn.com, api.ychxing.com, wxsmw.wxs.qq.com
