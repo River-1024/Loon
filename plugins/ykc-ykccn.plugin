@@ -1,0 +1,15 @@
+#!name=云快充充电 去广告
+#!desc=去除云快充（YTC）小程序广告位、快捷入口、营销活动、会员 Tab 红点与个人中心营销模块，并拦截 ychxing 广告请求
+#!system=ios
+#!author=River-1024
+#!homepage=https://github.com/River-1024/Loon
+#!date=2026-12-13
+
+[Script]
+http-response ^https:\/\/hanguw\.ykccn\.com\/api\/guz\/app\/(?:index\/(?:listAds|listQuickEntries|queryEnterpriseWeChatConfig)|marketing\/(?:activity\/guide|user-growth-task\/detail|marketing-card\/common\/query)|common\/view\/fetchPageComponent|premium-service\/tab-bar|user\/center) script-path=https://raw.githubusercontent.com/River-1024/Loon/main/scripts/ykc.js, requires-body=true, max-size=1048576, timeout=60, tag=云快充去广告
+
+[Rewrite]
+^https:\/\/api\.ychxing\.com\/dsp\/advertising\/ url reject
+
+[Mitm]
+hostname = %APPEND% hanguw.ykccn.com, api.ychxing.com
