@@ -1,6 +1,7 @@
 #!name=云快充充电 去广告
 #!desc=去除云快充（YTC）小程序广告位、快捷入口、营销活动、会员 Tab 红点与个人中心营销模块，并拦截 ychxing 广告请求
 #!system=ios
+#!icon=https://raw.githubusercontent.com/River-1024/Loon/main/icons/ykc.png
 #!author=River-1024
 #!homepage=https://github.com/River-1024/Loon
 #!date=2026-12-13

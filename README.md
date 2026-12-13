@@ -54,6 +54,8 @@ https://cdn.jsdelivr.net/gh/River-1024/Loon@main/plugins/ykc-ykccn.plugin
 
 ```
 Loon/
+├── icons/
+│   └── ykc.png            # 插件图标
 ├── plugins/
 │   └── ykc-ykccn.plugin   # 云快充充电 去广告
 └── scripts/
