@@ -51,18 +51,67 @@ https://cdn.jsdelivr.net/gh/River-1024/Loon@main/plugins/ykc-ykccn.plugin
 - 脚本文件：[`scripts/ykc.js`](scripts/ykc.js)
 - 插件图标取自云快充官方 App（App Store 公开图标），版权归江苏云快充新能源科技有限公司所有，仅用于识别插件用途。
 
+## 本机开发服务回环
+
+为需要 LocalDevVPN 式回环机制的本机开发工具提供 `10.7.0.1` 回环：把发往 `10.7.0.1` 的流量收进 Loon 的 TUN，交换源、目的 IP 后回注本机协议栈。
+
+| 配置 | 作用 |
+| --- | --- |
+| `[General] include-tun = 10.7.0.1/32` | 让 `10.7.0.1` 进入 Loon 的 TUN（与 `bypass-tun` 作用相反） |
+| `[General] ipv6-vif = off` | 关闭 TUN 的 IPv6 虚拟接口（启用期间对整个 TUN 生效） |
+| `[IP Rewrite] 10.7.0.1 = reflect` | 命中后交换源、目的 IP 回注本机，不再进入规则、策略、脚本或代理 |
+
+### 安装
+
+**方式一：添加远程插件**
+
+Loon → 配置 → 插件 → 右上角 `+` → 粘贴插件地址：
+
+```
+https://raw.githubusercontent.com/River-1024/Loon/main/plugins/dev-loopback.plugin
+```
+
+**方式二：写入配置文件**
+
+在 Loon 配置文件的 `[Plugin]` 段加入：
+
+```
+[Plugin]
+本机开发服务回环 = https://raw.githubusercontent.com/River-1024/Loon/main/plugins/dev-loopback.plugin, enabled=true
+```
+
+**国内网络加速（可选）**
+
+若 `raw.githubusercontent.com` 拉取缓慢，可改用 jsDelivr：
+
+```
+https://cdn.jsdelivr.net/gh/River-1024/Loon@main/plugins/dev-loopback.plugin
+```
+
+### 说明
+
+- 需要 Loon 3.5.3 (1007) 及以上版本：`include-tun`、`ipv6-vif` 的插件级声明和 `[IP Rewrite]` 模块均从 Build 1007 起支持。
+- 本机工具的目标地址填 `10.7.0.1`，对应服务需要真实监听端口；插件只负责回环，不会创建服务，也不会把地址映射为 `127.0.0.1`。
+- `[IP Rewrite]` 只能在插件中声明（主配置不支持）；命中后先于规则、策略、脚本和代理执行，且不会自动添加路由，所以 `include-tun` 与 `IP Rewrite` 需同时存在。
+- `ipv6-vif = off` 在插件启用期间对整个 TUN 生效：任一启用插件声明 `off`，最终就关闭 IPv6 VIF；停用插件后恢复主配置的设置。需要 IPv6 VIF 时删掉该行即可。
+- 主配置里已有的 `include-tun = 10.7.0.1/32` 会与插件条目合并去重，不冲突；也可以删掉，交给插件统一开关。
+- 重写自原「本机开发服务回环」插件（原作者 bb，原链接已失效）；插件图标为本仓库自绘。
+
 ## 文件结构
 
 ```
 Loon/
 ├── icons/
-│   └── ykc.png            # 插件图标
+│   ├── dev-loopback.png   # 本机开发服务回环 插件图标
+│   └── ykc.png            # 云快充插件图标
 ├── plugins/
-│   └── ykc-ykccn.plugin   # 云快充充电 去广告
+│   ├── dev-loopback.plugin    # 本机开发服务回环
+│   └── ykc-ykccn.plugin       # 云快充充电 去广告
 └── scripts/
     └── ykc.js             # 对应脚本
 ```
 
 ## 更新记录
 
+- 2026-12-17：新增「本机开发服务回环」（重写自原作者 bb 的同名插件），为需要 `10.7.0.1` 回环的本机开发工具提供 `include-tun` + `IP Rewrite reflect`。
 - 2026-12-13：新增「云快充充电 去广告」，由 Quantumult X 重写（`ykc.js` + `url reject` 规则）迁移为 Loon 插件。

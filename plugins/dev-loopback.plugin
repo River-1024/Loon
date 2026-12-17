@@ -1,0 +1,15 @@
+#!name=本机开发服务回环
+#!desc=将发往 10.7.0.1 的流量引入 Loon 的 TUN 并反射回本机协议栈，为需要 LocalDevVPN 式回环的本机开发工具提供 10.7.0.1 访问；启用期间会关闭 TUN 的 IPv6 虚拟接口
+#!icon=https://raw.githubusercontent.com/River-1024/Loon/main/icons/dev-loopback.png
+#!author=bb
+#!homepage=https://github.com/River-1024/Loon
+#!loon_version=3.5.3(1007)
+#!date=2026-12-17
+#!tag=开发工具,本机回环
+
+[General]
+include-tun = 10.7.0.1/32
+ipv6-vif = off
+
+[IP Rewrite]
+10.7.0.1 = reflect
