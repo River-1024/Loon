@@ -20,6 +20,6 @@ DOMAIN,v1.uhdnow.com,Emby
 DOMAIN,global.uhdnow.com,Emby
 DOMAIN,xueshan.liminalnet.com,Emby
 
-# 守护影院
-DOMAIN-SUFFIX,sntp.uk,守护影院
-DOMAIN-SUFFIX,cn2gias.uk,守护影院
+# Emby
+DOMAIN-SUFFIX,sntp.uk,Emby
+DOMAIN-SUFFIX,cn2gias.uk,Emby
