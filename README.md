@@ -97,6 +97,19 @@ https://cdn.jsdelivr.net/gh/River-1024/Loon@main/plugins/dev-loopback.plugin
 - 主配置里已有的 `include-tun = 10.7.0.1/32` 会与插件条目合并去重，不冲突；也可以删掉，交给插件统一开关。
 - 重写自原「本机开发服务回环」插件（原作者 bb，原链接已失效）；插件图标为本仓库自绘。
 
+## Emby 分流规则
+
+所有 17 条域名规则统一交给 `Emby` 策略。使用前请确保 Loon 中已存在 `Emby` 策略。
+
+规则文件：[`rules/Emby.list`](rules/Emby.list)
+
+在配置文件的 `[Remote Rule]` 段加入：
+
+```
+[Remote Rule]
+https://raw.githubusercontent.com/River-1024/Loon/main/rules/Emby.list, tag=Emby, enabled=true
+```
+
 ## 文件结构
 
 ```
@@ -107,11 +120,15 @@ Loon/
 ├── plugins/
 │   ├── dev-loopback.plugin    # 本机开发服务回环
 │   └── ykc-ykccn.plugin       # 云快充充电 去广告
+├── rules/
+│   └── Emby.list          # Emby 单策略分流规则
 └── scripts/
     └── ykc.js             # 对应脚本
 ```
 
 ## 更新记录
+
+- 2026-12-20：新增 Emby 单策略分流规则，17 条域名统一交给 `Emby` 策略。
 
 - 2026-12-17：新增「本机开发服务回环」（重写自原作者 bb 的同名插件），为需要 `10.7.0.1` 回环的本机开发工具提供 `include-tun` + `IP Rewrite reflect`。
 - 2026-12-13：新增「云快充充电 去广告」，由 Quantumult X 重写（`ykc.js` + `url reject` 规则）迁移为 Loon 插件。

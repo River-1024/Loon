@@ -1,0 +1,25 @@
+# NAME: Emby
+# AUTHOR: River-1024
+# DESCRIPTION: Emby and cinema service routing rules
+# TOTAL: 17
+
+# Emby
+DOMAIN-SUFFIX,yuchu.tv,Emby
+DOMAIN-SUFFIX,taotu.ink,Emby
+DOMAIN-SUFFIX,dramiyos-cdn.com,Emby
+DOMAIN-SUFFIX,supjav.com,Emby
+DOMAIN,vody.trevely.de5.net,Emby
+DOMAIN,gf.smlwmv.com,Emby
+DOMAIN,cfstream.lilyya.top,Emby
+DOMAIN,emby.dnscf.dpdns.org,Emby
+DOMAIN,free.lilyemby.com,Emby
+DOMAIN,www.yuntv.de,Emby
+DOMAIN-SUFFIX,empn.mom,Emby
+DOMAIN,www.lilyemby.com,Emby
+DOMAIN,v1.uhdnow.com,Emby
+DOMAIN,global.uhdnow.com,Emby
+DOMAIN,xueshan.liminalnet.com,Emby
+
+# Emby
+DOMAIN-SUFFIX,sntp.uk,Emby
+DOMAIN-SUFFIX,cn2gias.uk,Emby
