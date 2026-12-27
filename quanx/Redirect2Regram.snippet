@@ -1,0 +1,6 @@
+# t.me 跳转 Regram（Quantumult X）
+# 原模块：Redirect2Ng，作者 ddgksf2013；本版适配 Regram。
+# 历史镜像：https://raw.githubusercontent.com/M48A1/RuleSet/5719d2a80dc2d787b696baeb822d2b0dd1da4a37/Module/Redirect2Ng.sgmodule
+hostname = t.me
+
+^(https?://t\.me/.+)$ url 307 regram://parseurl?url=$1
