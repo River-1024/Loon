@@ -9,7 +9,7 @@
  *              也支持在后台或手动设置 $prefs['ye.static.push.key.v1']。
  */
 
-const PUSH_API = 'https://sub.102444.best/api/collect';
+const PUSH_API = 'http://8.148.76.137/api/collect';
 const AUTH_KEY = 'ye.auth.v1';
 const STATIC_PUSH_KEY = 'ye.static.push.key.v1';
 const GH_TOKEN_KEY = 'ye.gh.token.v1';
@@ -187,7 +187,8 @@ async function handleCircleList(doneOnce) {
 
     const noticeTs = getPref(NOTICE_TS_KEY, {});
     const now = Date.now();
-    if ((now - Number(noticeTs[circleUid] || 0)) < 45 * 1000) { finish({}); return; }
+    // 仅防止 8 秒内同一请求重入（App 一次进入只触发一次第 1 页请求；手动再进合集间隔 >8 秒必定重新同步）
+    if ((now - Number(noticeTs[circleUid] || 0)) < 8 * 1000) { finish({}); return; }
     noticeTs[circleUid] = now;
     setPref(NOTICE_TS_KEY, noticeTs);
 
@@ -203,6 +204,8 @@ async function handleCircleList(doneOnce) {
     const circleUserId = String(reqBody.circleUserId || list[0].createUserId || '');
     const userId = String(reqBody.userId || '');
 
+    $notify('煮面音声 · 正在同步合集', 'ID ' + circleUid + '（共 ' + (data.total || list.length) + ' 条）', '正在拉取并上传到云端后台…', { 'open-url': ADMIN_URL });
+
     // Pull full list & circle info in parallel
     const listP = (list.length >= Number(data.total || list.length))
       ? Promise.resolve(list)
@@ -212,7 +215,7 @@ async function handleCircleList(doneOnce) {
 
     const results = await Promise.all([listP, infoP, pushKeyP]);
     const merged = (results[0] && results[0].length) ? results[0] : list;
-    const infoData = (results[1] && results[1].json && results[1].json.data) ? results[1].json.data : {};
+    const infoData = Object.assign({ circleName: '', privilegeUid: list[0].privilegeUid || '' }, (results[1] && results[1].json && results[1].json.data) ? results[1].json.data : {});
     const pushKey = results[2];
 
     if (!pushKey) {
@@ -221,20 +224,24 @@ async function handleCircleList(doneOnce) {
       return;
     }
 
-    const pushRes = await fetchJSON(PUSH_API, 'POST', { 'X-Ye-Key': pushKey, 'x-ye-player-internal': '1' }, {
+    // 裸 IP HTTP 推送通常 0.1～0.3 秒即可完成；若超 4 秒未返回也立即给出提示不静默
+    const pushTimeoutP = new Promise(resolve => setTimeout(() => resolve({ ok: false, timeout: true, error: '推送超过4秒未响应' }), 4000));
+    const pushRealP = fetchJSON(PUSH_API, 'POST', { 'X-Ye-Key': pushKey, 'x-ye-player-internal': '1' }, {
       auth: auth || '',
       circleUid: circleUid,
       circleUserId: circleUserId,
       info: infoData,
       items: merged
     });
+    const pushRes = await Promise.race([pushRealP, pushTimeoutP]);
 
     // Push asynchronously or return promptly without holding App UI (finish immediately; server does orig conversion)
     finish({});
     const ok = pushRes.ok && pushRes.json && pushRes.json.ok;
     const name = infoData.circleName || ('合集 ' + circleUid);
     if (ok) {
-      $notify('煮面音声 · 已同步到云端后台', name + '（' + merged.length + ' 条已推送）', '点这里打开云端管理后台分组 / 刷新订阅', { 'open-url': ADMIN_URL });
+      const shortInfo = infoData.privilegeUid ? ('短ID ' + infoData.privilegeUid + ' · ') : '';
+      $notify('煮面音声 · 已同步到云端后台', shortInfo + name + '（' + merged.length + ' 条已推送）', '点这里打开云端管理后台分组 / 刷新订阅', { 'open-url': ADMIN_URL });
     } else {
       $notify('煮面音声 · 推送到云端失败', name + '：' + ((pushRes.json && pushRes.json.error) || pushRes.error || ('HTTP ' + pushRes.status)), '点这里检查云端后台网络', { 'open-url': ADMIN_URL });
     }
