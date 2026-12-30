@@ -61,12 +61,16 @@ function extractItems(list) {
     const a = cleanMediaUrl(m.audioUrl || '');
     let dur = Number(m.videoDuration || m.audioDuration || m.transcodeVideoDuration || it.videoTimeLength || 0);
     if (!isFinite(dur) || dur < 0) dur = 0;
+    const rawThumb = String(it.thumbnail || '').split('?')[0];
+    const rawCover = String(it.cover || '').split('?')[0];
     out.push({
       uid: String(it.uid),
       t: cleanTitle(it.postTitle || it.content || '未命名'),
       d: Math.round(dur),
       v: v,
       a: a,
+      pic: rawThumb || rawCover,
+      rawPic: rawThumb || rawCover,
       vs: Number(m.audioSize && !m.videoSize ? 0 : (it.videoSize || 0)) || 0,
       as: Number(m.audioSize || 0) || 0,
       top: Number(it.isTop || 0) === 1,
@@ -174,7 +178,7 @@ function pullAllPages(circleUid, meta, baseHeaders) {
   });
 }
 
-function saveCircleToCache(circleUid, circleName, isBuy, avatar, circleUserId, userId, mergedItems) {
+function saveCircleToCache(circleUid, circleName, isBuy, avatar, circleUserId, userId, mergedItems, circleHead, remark) {
   const cache = getPref(STORE_KEY, {});
   mergedItems.sort((a, b) => {
     const ta = Number(a.isTop || 0), tb = Number(b.isTop || 0);
@@ -186,6 +190,8 @@ function saveCircleToCache(circleUid, circleName, isBuy, avatar, circleUserId, u
     name: circleName || '未命名合集',
     isBuy: isBuy,
     avatar: avatar || '',
+    head: circleHead || (cache[circleUid] && cache[circleUid].head) || avatar || '',
+    remark: remark !== undefined ? remark : ((cache[circleUid] && cache[circleUid].remark) || ''),
     circleUserId: String(circleUserId || ''),
     userId: String(userId || ''),
     updatedAt: Date.now(),
@@ -273,13 +279,17 @@ async function handleCircleList() {
     let circleName = prev.name || (list[0].nickName ? list[0].nickName + ' 的合集' : '未命名合集');
     let isBuy = prev.isBuy !== undefined ? prev.isBuy : null;
     let avatar = prev.avatar || list[0].avatarUrl || '';
+    let circleHead = prev.head || '';
+    let remark = prev.remark || '';
     if (info && info.code === 200 && info.data) {
       circleName = info.data.circleName || circleName;
       if (info.data.isBuy !== undefined) isBuy = info.data.isBuy;
       avatar = info.data.avatar || avatar;
+      circleHead = info.data.circleHead || circleHead;
+      remark = info.data.remark || remark;
     }
 
-    const items = saveCircleToCache(circleUid, circleName, isBuy, avatar, circleUserId, userId, merged);
+    const items = saveCircleToCache(circleUid, circleName, isBuy, avatar, circleUserId, userId, merged, circleHead, remark);
 
     const lockTag = isBuy === 0 ? ' · 未解锁已可播' : '';
     const openUrl = PAGE_URL + '?c=' + encodeURIComponent(circleUid);
@@ -326,7 +336,7 @@ async function handlePageRefresh(queryObj) {
       orderByCreateTime: 0
     }, baseHeaders);
     if (merged && merged.length) {
-      saveCircleToCache(uid, prev.name, prev.isBuy, prev.avatar, prev.circleUserId, prev.userId, merged);
+      saveCircleToCache(uid, prev.name, prev.isBuy, prev.avatar, prev.circleUserId, prev.userId, merged, prev.head || prev.avatar || '', prev.remark || '');
     }
   }
   renderPage();
@@ -377,6 +387,8 @@ function renderPage() {
   keys.forEach(k => {
     compact[k] = {
       name: cache[k].name,
+      head: String(cache[k].head || cache[k].avatar || '').split('?')[0],
+      remark: cache[k].remark || '',
       isBuy: cache[k].isBuy,
       updatedAt: cache[k].updatedAt,
       items: (cache[k].items || []).map((it, idx) => ({
@@ -385,7 +397,8 @@ function renderPage() {
         d: it.d,
         v: it.v,
         a: it.a,
-        top: it.top
+        top: it.top,
+        p: String(it.pic || it.rawPic || '').split('?')[0]
       }))
     };
   });
@@ -437,7 +450,18 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,B
 .btn-sm{border:0;border-radius:10px;padding:0 12px;height:36px;background:rgba(0,122,255,.1);color:var(--accent);font-weight:600;font-size:13px;white-space:nowrap;cursor:pointer}
 .opt-line{display:flex;align-items:center;justify-content:space-between;margin-top:9px;font-size:12px;color:var(--sub)}
 .meta{display:flex;justify-content:space-between;align-items:center;color:var(--sub);font-size:12px;padding:0 2px 8px}
-.row{background:#fff;border-radius:14px;padding:11px 12px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.row{background:#fff;border-radius:14px;padding:11px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.hero-album{display:flex;gap:12px;align-items:center}
+.h-img{width:78px;height:78px;border-radius:12px;object-fit:cover;flex-shrink:0;background:rgba(118,118,128,.12)}
+.h-info{flex:1;min-width:0}
+.h-name{font-size:15px;font-weight:700;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.h-remark{font-size:11.5px;color:var(--sub);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h-tag{display:inline-block;font-size:10px;font-weight:600;padding:1px 6px;border-radius:5px;margin-top:5px;margin-right:5px}
+.thumb-box{position:relative;flex-shrink:0;width:112px;aspect-ratio:16/10;border-radius:10px;overflow:hidden;background:linear-gradient(135deg,#e5e5ea,#d1d1d6);cursor:pointer}
+.thumb-box img{width:100%;height:100%;object-fit:cover;display:block}
+.t-dur{position:absolute;right:4px;bottom:4px;background:rgba(0,0,0,.68);color:#fff;font-size:10.5px;font-weight:600;padding:1px 5px;border-radius:5px;font-variant-numeric:tabular-nums;line-height:1.4}
+.t-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:22px;text-shadow:0 1px 4px rgba(0,0,0,.5);background:rgba(0,0,0,.12)}
+.no-thumb{width:112px;aspect-ratio:16/10;border-radius:10px;background:rgba(118,118,128,.1);display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:18px;flex-shrink:0}
 .row.hl{background:#EBF4FF;box-shadow:inset 0 0 0 1.5px rgba(0,122,255,.35)}
 .r-top{display:flex;gap:10px;align-items:flex-start}
 .num{flex-shrink:0;min-width:28px;height:26px;padding:0 6px;border-radius:7px;background:rgba(118,118,128,.09);color:var(--sub);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;margin-top:1px}
@@ -569,8 +593,18 @@ function render(){
   });
   chipsHtml += '</div>';
 
+  const headUrl = pack.head ? pack.head + '?imageMogr2/thumbnail/240x/quality/80' : (all[0] && all[0].p ? all[0].p + '?imageMogr2/thumbnail/240x/quality/80' : '');
+  const heroHtml = '<div class="card hero-album">' +
+    (headUrl ? '<img class="h-img" src="' + headUrl + '" alt="" referrerpolicy="no-referrer">' : '') +
+    '<div class="h-info"><div class="h-name">' + escHtml(pack.name) + '</div>' +
+    (pack.remark ? '<div class="h-remark">' + escHtml(pack.remark) + '</div>' : '') +
+    '<div><span class="h-tag" style="background:rgba(0,122,255,.1);color:#007AFF">' + all.length + ' 集</span>' +
+    (pack.isBuy === 0 ? '<span class="h-tag" style="background:rgba(255,149,0,.14);color:#B25000">未解锁</span>' : '<span class="h-tag" style="background:rgba(52,199,89,.12);color:#248A3D">已解锁</span>') +
+    '</div></div></div>';
+
   app.innerHTML =
     chipsHtml +
+    heroHtml +
     '<div class="card">' +
       '<div class="seg">' +
         '<button data-mt="video" class="'+(mediaType==='video'?'on':'')+'">视频 MP4 ('+nv+')</button>' +
@@ -591,12 +625,17 @@ function render(){
       let hl = false;
       if(LAST_URL && it.v && LAST_URL.split('?')[0] === it.v.split('?')[0]) hl = true;
       const posBtn = (hl && LAST_POS > 5) ? '<button class="b dl" style="flex:0 0 88px" onclick="playEp('+it.n+',true)">续播 '+fmtDur(LAST_POS)+'</button>' : '';
+      const thumbSrc = it.p ? it.p + '?imageMogr2/thumbnail/240x/quality/75' : '';
+      const thumbHtml = thumbSrc
+        ? '<div class="thumb-box"' + (u ? ' onclick="playEp(' + it.n + ',false)"' : '') + '><img src="' + thumbSrc + '" alt="" loading="' + (orderAsc ? (it.n <= 10 ? 'eager' : 'lazy') : (all.length - it.n < 10 ? 'eager' : 'lazy')) + '" referrerpolicy="no-referrer">' + '<span class="t-dur">' + fmtDur(it.d) + '</span>' + '</div>'
+        : '<div class="no-thumb">♪</div>';
+      const mainInfo = '<div class="tt">' + (it.top?'<span class="top-tag">置顶</span>':'') + escHtml(it.t) +
+            '<div class="tinfo">第 ' + (orderAsc ? it.n : all.length - it.n + 1) + ' 集' + (u?'':' · 纯文字帖') + (hl && LAST_POS>5?' · 看到 '+fmtDur(LAST_POS):'') + '</div>' +
+          '</div>';
       return '<div class="row'+(hl?' hl':'')+'">' +
         '<div class="r-top">' +
-          '<div class="num">'+(it.top ? '★' : (orderAsc ? it.n : (arr.length - arr.indexOf(it))))+'</div>' +
-          '<div class="tt">'+(it.top?'<span class="top-tag">置顶</span>':'')+escHtml(it.t) +
-            '<div class="tinfo">'+fmtDur(it.d)+(u?'':' · 无媒体文件（纯文字帖）')+(LAST_URL && hl && LAST_POS>5?' · 上次看到这里':'')+'</div>' +
-          '</div>' +
+          thumbHtml +
+          mainInfo +
         '</div>' +
         (u ? '<div class="btns">' +
           posBtn +
