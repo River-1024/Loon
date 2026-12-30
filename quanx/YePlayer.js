@@ -756,17 +756,30 @@ function render(){
     const aUrl = 'http://ye.github.io/m3u.m3u?t=audio&c=' + encodeURIComponent(cur);
     const overlay = document.createElement('div');
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:80;display:flex;align-items:center;justify-content:center;padding:20px';
-    overlay.innerHTML = '<div style="background:#fff;border-radius:18px;padding:18px;max-width:100%;width:360px;max-height:80vh;overflow:auto">' +
-      '<div style="font-weight:700;font-size:16px;margin-bottom:8px">在 SenPlayer 里直接选集</div>' +
-      '<div style="font-size:12.5px;color:#6C6C70;line-height:1.6">把这个合集导入成 SenPlayer 的播放列表（IPTV），导入后就能在 SenPlayer 内部翻列表选集、切换上下集、自动连播：</div>' +
-      '<div style="font-size:12px;font-weight:600;margin-top:12px">① 视频播放列表地址：</div>' +
-      '<input class="copy-box" readonly value="'+vUrl+'">' +
-      '<button class="st-btn" data-copy="'+vUrl+'">复制视频列表地址</button>' +
-      '<div style="font-size:12px;font-weight:600;margin-top:12px">② 纯音频播放列表地址：</div>' +
-      '<input class="copy-box" readonly value="'+aUrl+'">' +
-      '<button class="st-btn" data-copy="'+aUrl+'">复制音频列表地址</button>' +
-      '<div style="font-size:12px;color:#6C6C70;line-height:1.65;margin-top:12px;background:rgba(0,122,255,.06);padding:10px;border-radius:10px">' +
-        '操作步骤：<br>1. 点上面的按钮复制地址<br>2. 打开 <b>SenPlayer</b> → 底部/首页找到 <b>IPTV</b> → 添加订阅（或导入 M3U 链接）<br>3. 名称随便填（如「'+escHtml(pack.name).slice(0,16)+'」），地址粘贴刚复制的链接并保存<br>4. 点进这个订阅就能在 SenPlayer 里自由选集啦！<br><span style="color:#B25000">提示：列表由圈叉本机提供，首次导入/刷新列表时需保持圈叉运行；导入后单集播放不依赖列表地址。</span>' +
+    overlay.innerHTML = '<div style="background:#fff;border-radius:18px;padding:18px;max-width:100%;width:360px;max-height:82vh;overflow:auto">' +
+      '<div style="font-weight:700;font-size:16px;margin-bottom:6px">导入到 SenPlayer 内选集</div>' +
+      '<div style="font-size:12.5px;color:#6C6C70;line-height:1.55">把当前合集作为播放列表导入 SenPlayer（IPTV），之后就能在 SenPlayer 里面直接换集、上下集切换和自动连播。</div>' +
+
+      '<div style="margin-top:12px;padding:12px;background:rgba(0,122,255,.07);border-radius:12px">' +
+        '<div style="font-weight:700;font-size:13.5px;margin-bottom:8px">方式 1：视频列表（有声画面）</div>' +
+        '<button class="b play" style="width:100%;margin-bottom:8px" data-go="'+vUrl+'">① 复制列表并打开 SenPlayer</button>' +
+        '<button class="b cp" style="width:100%;background:#fff;color:var(--text)" data-copy="'+vUrl+'">只复制地址（手动粘贴）</button>' +
+      '</div>' +
+
+      '<div style="margin-top:10px;padding:12px;background:rgba(118,118,128,.08);border-radius:12px">' +
+        '<div style="font-weight:700;font-size:13.5px;margin-bottom:8px">方式 2：纯音频列表（只听 MP3 更省电）</div>' +
+        '<button class="b dl" style="width:100%;margin-bottom:8px" data-go="'+aUrl+'">① 复制音频列表并打开 SenPlayer</button>' +
+        '<button class="b cp" style="width:100%;background:#fff;color:var(--text)" data-copy="'+aUrl+'">只复制音频列表地址</button>' +
+      '</div>' +
+
+      '<div style="font-size:12.5px;color:#3A3A3C;line-height:1.7;margin-top:12px;background:#F2F2F7;padding:11px 12px;border-radius:10px">' +
+        '<b>在 SenPlayer 里粘贴一次即可：</b><br>' +
+        '1. 点上面的「复制并打开 SenPlayer」后，地址已进剪贴板。<br>' +
+        '2. 在 SenPlayer 首页/底部找到 <b>IPTV</b> 入口。<br>' +
+        '3. 点右上角 <b>「+」/ 添加订阅 / 添加播放列表</b>。<br>' +
+        '4. 名称填「'+escHtml(pack.name).slice(0,14)+'」，地址长按粘贴，保存。<br>' +
+        '5. 点进刚加的这个列表 → 点任意一集播放，之后就能在播放器菜单里直接选集了！' +
+        '<div style="color:#B25000;margin-top:6px;font-size:11.5px">注：粘贴订阅的那一瞬间需保持圈叉运行；导入后播放每一集走独立直链，正常使用不依赖列表网页。</div>' +
       '</div>' +
       '<button class="st-btn gray" style="width:100%;margin-top:12px;padding:11px" id="closeM3u">关闭</button>' +
     '</div>';
@@ -776,7 +789,18 @@ function render(){
     overlay.querySelectorAll('[data-copy]').forEach(b=>{
       b.addEventListener('click',()=>copyUrl(b.getAttribute('data-copy')));
     });
+    overlay.querySelectorAll('[data-go]').forEach(b=>{
+      b.addEventListener('click',()=>{
+        const link = b.getAttribute('data-go');
+        copyTextSilent(link);
+        b.textContent = '已复制！正在打开 SenPlayer…';
+        setTimeout(()=>{ location.href = 'senplayer://'; }, 250);
+      });
+    });
   });
+  function copyTextSilent(t){
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t); else fallbackCopy(t); } catch(e) {}
+  }
   document.getElementById('delCurBtn').addEventListener('click',()=>{
     if(confirm('确定删除「'+(DATA[cur]?DATA[cur].name:'')+'」在本地的缓存吗？（不影响 App，重新进合集可再拉）')){
       location.href = 'http://ye.github.io/?del=' + encodeURIComponent(cur);
