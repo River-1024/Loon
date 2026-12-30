@@ -205,7 +205,14 @@ function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 function jsonResponse(obj) {
   return {
     status: 'HTTP/1.1 200 OK',
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'close' },
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': '*',
+      'Cache-Control': 'no-store',
+      'Connection': 'close'
+    },
     body: JSON.stringify(obj)
   };
 }
@@ -1017,29 +1024,31 @@ renderSub();
 
       // 3) API 接口（POST 请求体）
       if (pathOnly.indexOf('/api/') === 0) {
-        if (pathOnly === '/api/publish') {
+        const cleanPath = pathOnly.replace('/api/gh-', '/api/gh/').replace('/api/cache-', '/api/cache/');
+        if (cleanPath === '/api/publish') {
           const r = await handlePublishSub(bodyStr);
           $done(jsonResponse(r));
           return;
         }
-        if (pathOnly === '/api/gh/token') {
-          let tk = '';
-          try { tk = (JSON.parse(bodyStr || '{}').token || '').trim(); } catch (e) {}
+        if (cleanPath === '/api/gh/token') {
+          if (method === 'OPTIONS') { $done(jsonResponse({ ok: true })); return; }
+          let tk = qObj.t || '';
+          try { if (!tk) tk = (JSON.parse(bodyStr || '{}').token || '').trim(); } catch (e) {}
           if (tk) { setRawPref(GH_TOKEN_KEY, tk); $done(jsonResponse({ ok: true })); }
           else $done(jsonResponse({ ok: false, error: '空 Token' }));
           return;
         }
-        if (pathOnly === '/api/gh/push') {
+        if (cleanPath === '/api/gh/push') {
           const r = await ghPushBackup(buildBackupJson());
           $done(jsonResponse(r));
           return;
         }
-        if (pathOnly === '/api/gh/pull') {
+        if (cleanPath === '/api/gh/pull') {
           const r = await ghPullBackup();
           $done(jsonResponse(r));
           return;
         }
-        if (pathOnly === '/api/cache/del') {
+        if (cleanPath === '/api/cache/del') {
           let uid = '';
           try { uid = String(JSON.parse(bodyStr || '{}').uid || ''); } catch (e) {}
           const cache = getPref(CACHE_KEY, {});
@@ -1047,7 +1056,7 @@ renderSub();
           $done(jsonResponse({ ok: true }));
           return;
         }
-        if (pathOnly === '/api/cache/clear') {
+        if (cleanPath === '/api/cache/clear') {
           delPref(CACHE_KEY); delPref(SUB_KEY); delPref(LAST_KEY); delPref(NOTICE_TS_KEY); delPref(AUTH_KEY);
           $done(jsonResponse({ ok: true }));
           return;
