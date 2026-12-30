@@ -233,7 +233,11 @@ async function handleCircleList(doneOnce) {
     finish({});
     const ok = pushRes.ok && pushRes.json && pushRes.json.ok;
     const name = infoData.circleName || ('合集 ' + circleUid);
-    $notify('煮面音声 · 已同步到云端后台', name + '（' + merged.length + ' 条已推送）', '点这里打开云端管理后台分组 / 刷新订阅', { 'open-url': ADMIN_URL });
+    if (ok) {
+      $notify('煮面音声 · 已同步到云端后台', name + '（' + merged.length + ' 条已推送）', '点这里打开云端管理后台分组 / 刷新订阅', { 'open-url': ADMIN_URL });
+    } else {
+      $notify('煮面音声 · 推送到云端失败', name + '：' + ((pushRes.json && pushRes.json.error) || pushRes.error || ('HTTP ' + pushRes.status)), '点这里检查云端后台网络', { 'open-url': ADMIN_URL });
+    }
   } catch (e) {
     finish({});
   } finally {
@@ -243,6 +247,15 @@ async function handleCircleList(doneOnce) {
 
 (async function main() {
   const reqUrl = ($request && $request.url) || '';
+  // 自检探针：收到自定义请求头 x-ye-probe 时返回明确标记响应，用于验证规则与 MITM 是否生效（无任何副作用）
+  if (getHeader($request.headers, 'x-ye-probe') === 'ping') {
+    $done({
+      status: 'HTTP/1.1 200 OK',
+      headers: { 'Content-Type': 'application/json', 'X-Ye-Script-Hit': 'v8-collector-alive' },
+      body: JSON.stringify({ hit: true, version: 'v8-collector', hasPushKey: !!getRawPref(STATIC_PUSH_KEY, ''), hasGhToken: !!getRawPref(GH_TOKEN_KEY, ''), hasAuth: !!getRawPref(AUTH_KEY, ''), ts: Date.now() })
+    });
+    return;
+  }
   if (!$request || reqUrl.indexOf('/circleArticle/queryUserArticleListPageV2') === -1) {
     $done({});
     return;
