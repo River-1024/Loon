@@ -641,7 +641,7 @@ render();
   const exec = ($environment && $environment.executor) || '';
   const reqUrl = ($request && $request.url) || '';
 
-  if (exec === 'rewrite-echo-response' || reqUrl.indexOf('ye.github.io') !== -1) {
+  if (exec === 'rewrite-echo-response' || reqUrl.indexOf('://ye.github.io/') !== -1) {
     try {
       const p = ($request && $request.path) || '';
       if (p.indexOf('refresh=1') !== -1 && $task && $task.fetch) {
