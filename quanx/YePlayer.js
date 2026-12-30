@@ -485,7 +485,7 @@ function extOf(u){
   return m ? m[1].toLowerCase() : (mediaType==='audio' ? 'mp3' : 'mp4');
 }
 function buildName(it, u){
-  const t = String(it.t||'').replace(/[\\\\/:*?"<>|\\s]+/g,'_').slice(0,24) || ('第'+it.n+'集');
+  let t = String(it.t || '').replace(/[^\u4e00-\u9fa5a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20) || ('第' + it.n + '集');
   return String(it.n).padStart(3,'0') + '_' + t + '.' + extOf(u);
 }
 function senUrl(action, it, pos){
