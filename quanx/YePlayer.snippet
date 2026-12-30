@@ -8,7 +8,7 @@
 hostname = gdoy.top, ye.github.io
 
 # 本地选集页：由脚本直接在本机生成 HTML，不走外网
-^https?://ye\.github\.io/ url script-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js
+^https?://ye\.github\.io/ url script-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=3
 
 # 进合集时拦截文章列表响应，后台拉全并发送选集通知（不修改 App 原有响应）
-^https?://gdoy\.top/api/v2/circle/circleArticle/queryUserArticleListPageV2 url script-response-body https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js
+^https?://gdoy\.top/api/v2/circle/circleArticle/queryUserArticleListPageV2 url script-response-body https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=3

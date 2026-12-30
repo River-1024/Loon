@@ -61,8 +61,11 @@ function extractItems(list) {
     const a = cleanMediaUrl(m.audioUrl || '');
     let dur = Number(m.videoDuration || m.audioDuration || m.transcodeVideoDuration || it.videoTimeLength || 0);
     if (!isFinite(dur) || dur < 0) dur = 0;
-    const rawThumb = String(it.thumbnail || '').split('?')[0];
-    const rawCover = String(it.cover || '').split('?')[0];
+    const rawThumbUrl = String(it.thumbnail || '');
+    const rawCoverUrl = String(it.cover || '');
+    const isImg = (u) => /\.(jpe?g|png|webp|gif|heic|file)(\?|$)/i.test(u) || u.indexOf('imageMogr2') !== -1;
+    const rawThumb = (isImg(rawThumbUrl) ? rawThumbUrl : '').split('?')[0];
+    const rawCover = (isImg(rawCoverUrl) ? rawCoverUrl : '').split('?')[0];
     out.push({
       uid: String(it.uid),
       t: cleanTitle(it.postTitle || it.content || '未命名'),
@@ -250,6 +253,8 @@ async function handleCircleList() {
     if ((now - lastNotified) < 60 * 1000) { finish({}); return; }
 
     noticeTs[circleUid] = now;
+    const tsKeys = Object.keys(noticeTs).sort((a, b) => (noticeTs[b] || 0) - (noticeTs[a] || 0));
+    while (tsKeys.length > 30) { delete noticeTs[tsKeys.pop()]; }
     setPref(NOTICE_TS_KEY, noticeTs);
 
     const auth = getHeader($request.headers, 'authorization');
@@ -342,6 +347,72 @@ async function handlePageRefresh(queryObj) {
   renderPage();
 }
 
+/* ---------------- 本地 M3U 播放列表（供 SenPlayer IPTV 导入后在播放器内选集） ---------------- */
+function renderM3U(queryObj) {
+  const cache = getPref(STORE_KEY, {});
+  const uid = String(queryObj.c || getPref(LAST_KEY, '') || '');
+  const type = queryObj.t === 'audio' ? 'audio' : 'video';
+  const pack = cache[uid];
+  const lines = ['#EXTM3U'];
+  if (pack && Array.isArray(pack.items)) {
+    pack.items.forEach((it, idx) => {
+      const mediaUrl = type === 'audio' ? (it.a || it.v || '') : (it.v || '');
+      if (!mediaUrl) return;
+      const logo = (it.pic || it.rawPic || '').split('?')[0];
+      const logoParam = logo ? ' tvg-logo="' + logo + '"' : '';
+      const groupParam = ' group-title="' + String(pack.name || '').replace(/"/g, '') + '"';
+      const cleanT = String(it.t || ('第' + (idx + 1) + '集')).replace(/\s+/g, ' ').trim();
+      lines.push('#EXTINF:-1' + logoParam + groupParam + ',' + cleanT);
+      lines.push(mediaUrl);
+    });
+  }
+  $done({
+    status: 'HTTP/1.1 200 OK',
+    headers: {
+      'Content-Type': 'audio/x-mpegurl; charset=utf-8',
+      'Content-Disposition': 'inline; filename="playlist.m3u"',
+      'Cache-Control': 'no-store',
+      'Connection': 'close'
+    },
+    body: lines.join('\n') + '\n'
+  });
+}
+
+function parseQueryString(qs) {
+  const obj = {};
+  try {
+    if (!qs) return obj;
+    qs.split('&').forEach(pair => {
+      if (!pair) return;
+      const eq = pair.indexOf('=');
+      const k = decodeURIComponent(eq === -1 ? pair : pair.slice(0, eq));
+      const v = eq === -1 ? '' : decodeURIComponent(pair.slice(eq + 1).replace(/\+/g, ' '));
+      obj[k] = v;
+    });
+  } catch (e) {}
+  return obj;
+}
+
+function handleStorageAction(queryObj) {
+  if (queryObj.clear === 'all') {
+    try { $prefs.removeValueForKey(STORE_KEY); } catch (e) {}
+    try { $prefs.removeValueForKey(LAST_KEY); } catch (e) {}
+    try { $prefs.removeValueForKey(NOTICE_TS_KEY); } catch (e) {}
+    try { $prefs.removeValueForKey('ye.auth.v1'); } catch (e) {}
+  } else if (queryObj.del) {
+    const delUid = String(queryObj.del);
+    const cache = getPref(STORE_KEY, {});
+    delete cache[delUid];
+    setPref(STORE_KEY, cache);
+    const lastUid = getPref(LAST_KEY, '');
+    if (lastUid === delUid) {
+      const remain = Object.keys(cache);
+      setPref(LAST_KEY, remain.length ? remain[0] : '');
+    }
+  }
+  renderPage({});
+}
+
 /* ---------------- 分支 2：本地选集网页 ---------------- */
 function esc(s) {
   return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({
@@ -349,26 +420,20 @@ function esc(s) {
   }[c]));
 }
 
-function renderPage() {
+function renderPage(externalQuery) {
   const cache = getPref(STORE_KEY, {});
   const lastUid = getPref(LAST_KEY, '');
   const keys = Object.keys(cache).sort((a, b) => (cache[b].updatedAt || 0) - (cache[a].updatedAt || 0));
 
   // 从 $request.path 解析 query（如 ?c=xxx）
-  let queryObj = {};
-  try {
-    const path = ($request && $request.path) ? $request.path : '';
-    const qIdx = path.indexOf('?');
-    if (qIdx !== -1) {
-      path.slice(qIdx + 1).split('&').forEach(pair => {
-        if (!pair) return;
-        const eq = pair.indexOf('=');
-        const k = decodeURIComponent(eq === -1 ? pair : pair.slice(0, eq));
-        const v = eq === -1 ? '' : decodeURIComponent(pair.slice(eq + 1).replace(/\+/g, ' '));
-        queryObj[k] = v;
-      });
-    }
-  } catch (e) {}
+  let queryObj = externalQuery || {};
+  if (!externalQuery) {
+    try {
+      const path = ($request && $request.path) ? $request.path : '';
+      const qIdx = path.indexOf('?');
+      if (qIdx !== -1) queryObj = parseQueryString(path.slice(qIdx + 1));
+    } catch (e) {}
+  }
 
   let activeUid = queryObj.c && cache[queryObj.c] ? queryObj.c : (lastUid && cache[lastUid] ? lastUid : (keys[0] || ''));
 
@@ -404,7 +469,7 @@ function renderPage() {
   });
 
   const jsonStr = JSON.stringify(compact).replace(/</g, '\\u003c');
-  const html = buildHtml(activeUid, keys.length > 0, jsonStr, queryObj);
+  const html = buildHtml(activeUid, keys.length > 0, jsonStr, queryObj, cache);
 
   $done({
     status: 'HTTP/1.1 200 OK',
@@ -417,10 +482,17 @@ function renderPage() {
   });
 }
 
-function buildHtml(activeUid, hasData, jsonStr, queryObj) {
+function buildHtml(activeUid, hasData, jsonStr, queryObj, rawCache) {
   const initUid = JSON.stringify(activeUid || '');
   const lastUrl = JSON.stringify(queryObj.lastPlayedUrl || '');
   const lastPos = JSON.stringify(Number(queryObj.position || 0) || 0);
+  const rawJson = JSON.stringify(rawCache || {});
+  const statsJson = JSON.stringify({
+    albums: Object.keys(rawCache || {}).length,
+    items: Object.values(rawCache || {}).reduce((acc, c) => acc + ((c && c.items) ? c.items.length : 0), 0),
+    kb: Math.round(rawJson.length / 1024),
+    hasAuth: (function(){ try { return !!$prefs.valueForKey('ye.auth.v1'); } catch(e) { return false; } })()
+  });
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -474,6 +546,13 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,B
 .b.dl{background:rgba(0,122,255,.1);color:var(--accent)}
 .b.cp{background:rgba(118,118,128,.09);color:var(--sub);flex:0 0 60px}
 .empty{text-align:center;padding:38px 20px;background:#fff;border-radius:16px;color:var(--sub);font-size:14px;line-height:1.8}
+.store-card{font-size:12px;color:var(--sub);line-height:1.6}
+.store-card summary{font-weight:600;color:var(--text);font-size:13px;cursor:pointer;padding:2px 0}
+.store-btns{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.st-btn{border:0;border-radius:8px;padding:8px 10px;font-size:12px;font-weight:600;cursor:pointer;background:rgba(0,122,255,.1);color:var(--accent)}
+.st-btn.danger{background:rgba(255,59,48,.1);color:#D70015}
+.st-btn.gray{background:rgba(118,118,128,.12);color:var(--text)}
+.copy-box{width:100%;box-sizing:border-box;font-size:11px;color:var(--text);background:rgba(118,118,128,.08);border:0;border-radius:8px;padding:8px;margin:6px 0;word-break:break-all;user-select:all;-webkit-user-select:all}
 .empty code{background:rgba(0,0,0,.06);padding:2px 6px;border-radius:5px;color:var(--text)}
 .toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%) translateY(20px);background:rgba(28,28,30,.9);color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:99;white-space:nowrap}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -491,10 +570,12 @@ const DATA = ${jsonStr};
 const INIT_UID = ${initUid};
 const LAST_URL = ${lastUrl};
 const LAST_POS = ${lastPos};
+const STATS = ${statsJson};
 let cur = INIT_UID || Object.keys(DATA)[0] || '';
 let mediaType = localStorage.getItem('ye_mt') || 'video'; // video | audio
 let orderAsc = localStorage.getItem('ye_asc') !== '0';
 let backToList = localStorage.getItem('ye_back') !== '0';
+let addSaveURL = localStorage.getItem('ye_saveurl') === '1';
 let q = '';
 
 function fmtDur(s){s=Math.round(s||0);const m=Math.floor(s/60),r=s%60;return m+':'+String(r).padStart(2,'0');}
@@ -520,6 +601,7 @@ function senUrl(action, it, pos){
   if(action==='play'){
     if(pos && pos>0) url += '&position=' + Math.floor(pos);
     if(backToList) url += '&x-success=' + encodeURIComponent('http://ye.github.io/');
+    if(addSaveURL) url += '&saveURL';
   }
   return url;
 }
@@ -527,6 +609,7 @@ function saveOpts(){
   localStorage.setItem('ye_mt', mediaType);
   localStorage.setItem('ye_asc', orderAsc?'1':'0');
   localStorage.setItem('ye_back', backToList?'1':'0');
+  localStorage.setItem('ye_saveurl', addSaveURL?'1':'0');
 }
 function toast(msg){
   const el = document.getElementById('toast');
@@ -618,7 +701,20 @@ function render(){
         '<label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="backChk" '+(backToList?'checked':'')+' style="accent-color:#007AFF">退出 SenPlayer 自动返回本页</label>' +
         '<button class="btn-sm" style="height:30px;background:rgba(0,122,255,.1);color:var(--accent)" id="refreshBtn">刷新最新</button>' +
       '</div>' +
+      '<div class="opt-line" style="margin-top:7px">' +
+        '<label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="saveUrlChk" '+(addSaveURL?'checked':'')+' style="accent-color:#007AFF">播放时顺手存入 SenPlayer 的 URL 列表</label>' +
+        '<button class="btn-sm" style="height:30px;background:rgba(118,118,128,.1);color:var(--text)" id="m3uBtn">在 SenPlayer 内选集</button>' +
+      '</div>' +
     '</div>' +
+    '<details class="card store-card" style="padding:11px 13px">' +
+      '<summary>本地数据与存储管理</summary>' +
+      '<div style="margin-top:7px">缓存合集 <b>'+STATS.albums+'</b>/12 个 · 共 <b>'+STATS.items+'</b> 集 · 约占 <b>'+STATS.kb+' KB</b></div>' +
+      '<div style="font-size:11.5px;margin-top:2px">存放位置：圈叉自带本地键值库（$prefs），不存 iCloud；登录态 '+(STATS.hasAuth?'已缓存在本机（用于刷新最新）':'未缓存')+'。</div>' +
+      '<div class="store-btns">' +
+        '<button class="st-btn gray" id="delCurBtn">删除当前合集缓存</button>' +
+        '<button class="st-btn danger" id="clearAllBtn">清空全部记录(含登录态)</button>' +
+      '</div>' +
+    '</details>' +
     '<div class="meta"><span>'+escHtml(pack.name)+' · 显示 '+arr.length+'/'+all.length+' 集</span><span>总时长 '+fmtHours(totalDur)+'</span></div>' +
     (arr.length ? arr.map(it=>{
       const u = pickUrl(it);
@@ -654,6 +750,43 @@ function render(){
   });
   document.getElementById('ascBtn').addEventListener('click',()=>{ orderAsc=!orderAsc; saveOpts(); render(); });
   document.getElementById('backChk').addEventListener('change',e=>{ backToList=e.target.checked; saveOpts(); });
+  document.getElementById('saveUrlChk').addEventListener('change',e=>{ addSaveURL=e.target.checked; saveOpts(); });
+  document.getElementById('m3uBtn').addEventListener('click',()=>{
+    const vUrl = 'http://ye.github.io/m3u.m3u?t=video&c=' + encodeURIComponent(cur);
+    const aUrl = 'http://ye.github.io/m3u.m3u?t=audio&c=' + encodeURIComponent(cur);
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:80;display:flex;align-items:center;justify-content:center;padding:20px';
+    overlay.innerHTML = '<div style="background:#fff;border-radius:18px;padding:18px;max-width:100%;width:360px;max-height:80vh;overflow:auto">' +
+      '<div style="font-weight:700;font-size:16px;margin-bottom:8px">在 SenPlayer 里直接选集</div>' +
+      '<div style="font-size:12.5px;color:#6C6C70;line-height:1.6">把这个合集导入成 SenPlayer 的播放列表（IPTV），导入后就能在 SenPlayer 内部翻列表选集、切换上下集、自动连播：</div>' +
+      '<div style="font-size:12px;font-weight:600;margin-top:12px">① 视频播放列表地址：</div>' +
+      '<input class="copy-box" readonly value="'+vUrl+'">' +
+      '<button class="st-btn" data-copy="'+vUrl+'">复制视频列表地址</button>' +
+      '<div style="font-size:12px;font-weight:600;margin-top:12px">② 纯音频播放列表地址：</div>' +
+      '<input class="copy-box" readonly value="'+aUrl+'">' +
+      '<button class="st-btn" data-copy="'+aUrl+'">复制音频列表地址</button>' +
+      '<div style="font-size:12px;color:#6C6C70;line-height:1.65;margin-top:12px;background:rgba(0,122,255,.06);padding:10px;border-radius:10px">' +
+        '操作步骤：<br>1. 点上面的按钮复制地址<br>2. 打开 <b>SenPlayer</b> → 底部/首页找到 <b>IPTV</b> → 添加订阅（或导入 M3U 链接）<br>3. 名称随便填（如「'+escHtml(pack.name).slice(0,16)+'」），地址粘贴刚复制的链接并保存<br>4. 点进这个订阅就能在 SenPlayer 里自由选集啦！<br><span style="color:#B25000">提示：列表由圈叉本机提供，首次导入/刷新列表时需保持圈叉运行；导入后单集播放不依赖列表地址。</span>' +
+      '</div>' +
+      '<button class="st-btn gray" style="width:100%;margin-top:12px;padding:11px" id="closeM3u">关闭</button>' +
+    '</div>';
+    document.body.appendChild(overlay);
+    overlay.querySelector('#closeM3u').addEventListener('click',()=>overlay.remove());
+    overlay.addEventListener('click',(ev)=>{ if(ev.target===overlay) overlay.remove(); });
+    overlay.querySelectorAll('[data-copy]').forEach(b=>{
+      b.addEventListener('click',()=>copyUrl(b.getAttribute('data-copy')));
+    });
+  });
+  document.getElementById('delCurBtn').addEventListener('click',()=>{
+    if(confirm('确定删除「'+(DATA[cur]?DATA[cur].name:'')+'」在本地的缓存吗？（不影响 App，重新进合集可再拉）')){
+      location.href = 'http://ye.github.io/?del=' + encodeURIComponent(cur);
+    }
+  });
+  document.getElementById('clearAllBtn').addEventListener('click',()=>{
+    if(confirm('确定清空所有缓存的合集列表，以及本机缓存的登录态吗？')){
+      location.href = 'http://ye.github.io/?clear=all';
+    }
+  });
   document.getElementById('refreshBtn').addEventListener('click',()=>{
     const btn = document.getElementById('refreshBtn');
     btn.textContent = '拉取中…';
@@ -683,13 +816,25 @@ render();
   if (exec === 'rewrite-echo-response' || reqUrl.indexOf('://ye.github.io/') !== -1) {
     try {
       const p = ($request && $request.path) || '';
-      if (p.indexOf('refresh=1') !== -1 && $task && $task.fetch) {
-        const m = p.match(/[?&]c=([^&]+)/);
-        const cid = m ? decodeURIComponent(m[1]) : getPref(LAST_KEY, '');
-        handlePageRefresh({ c: cid });
+      const qIdx = p.indexOf('?');
+      const qObj = qIdx !== -1 ? parseQueryString(p.slice(qIdx + 1)) : {};
+
+      // 1) M3U 播放列表接口（供 SenPlayer IPTV 订阅拉取）
+      if (p.indexOf('/m3u.m3u') === 0 || p.indexOf('/playlist.m3u') === 0) {
+        renderM3U(qObj);
         return;
       }
-    } catch (e) { console.log('[YePlayer] refresh route err: ' + e); }
+      // 2) 存储清理操作
+      if (qObj.clear === 'all' || qObj.del) {
+        handleStorageAction(qObj);
+        return;
+      }
+      // 3) 在线刷新合集
+      if (qObj.refresh === '1' && $task && $task.fetch) {
+        handlePageRefresh({ c: qObj.c || getPref(LAST_KEY, '') });
+        return;
+      }
+    } catch (e) { console.log('[YePlayer] echo route err: ' + e); }
     renderPage();
     return;
   }
