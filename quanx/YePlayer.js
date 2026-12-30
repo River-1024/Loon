@@ -5,11 +5,11 @@
  *
  * 核心机制：
  * 1. 在「煮面音声」App 里进入任意合集，自动拉全该合集所有分页，把转码 videoUrl 解析为原片直链后存入本地缓存并弹通知。
- * 2. 本机管理后台 http://ye.github.io/ ：勾选要同步的合集、改分组名、调顺序、选原片视频或纯音频。
+ * 2. 管理后台地址（开 QuanX 时显示本机管理后台）：http://sub.102444.best/ （纯 HTTP 本地拦截，无需 MITM 证书） ：勾选要同步的合集、改分组名、调顺序、选原片视频或纯音频。
  *    点「更新到订阅」后，写入独立的「已发布订阅」存储；可一键同步到 GitHub 私有仓库（River-1024/loon-quanx）备份。
- * 3. 固定订阅地址（SenPlayer 里只需填一次）：
- *    http://ye.github.io/sub.m3u
- *    SenPlayer IPTV 订阅每次读取此地址时，圈叉按「已发布订阅」实时生成带 group-title 分组的原片 M3U 列表。
+ * 3. 固定订阅地址（SenPlayer 里填静态订阅地址，后台顶部可复制）：
+ *    静态地址由 $prefs 私有配置读取；同时保留 https://sub.102444.best/sub.m3u 作为本机实时预览地址。
+ *    点「更新到订阅」会同时更新本机与服务器上的静态订阅。
  */
 
 const CACHE_KEY = 'ye.circle.cache.v1';
@@ -18,11 +18,20 @@ const LAST_KEY = 'ye.circle.last.v1';
 const NOTICE_TS_KEY = 'ye.circle.notifyts.v1';
 const AUTH_KEY = 'ye.auth.v1';
 const GH_TOKEN_KEY = 'ye.gh.token.v1';
+const STATIC_PUSH_KEY = 'ye.static.push.key.v1';
+const STATIC_SUB_URL_PREF = 'ye.static.sub.url.v1';
+const ADMIN_SUB_DOMAIN = 'sub.102444.best';
+const PUBLIC_STATIC_PUSH_URL = 'https://sub.102444.best/api/ye-push-sub';
+
+function getStaticSubUrl() {
+  const u = getRawPref(STATIC_SUB_URL_PREF, '');
+  return u || ('https://' + ADMIN_SUB_DOMAIN + '/（尚未配置静态订阅地址，点此同步）');
+}
 const ORIG_MAP_KEY = 'ye.orig.map.v1';
 
 const GH_REPO = 'River-1024/loon-quanx';
 const GH_DATA_PATH = 'data/subscription.json';
-const PAGE_BASE = 'http://ye.github.io';
+const PAGE_BASE = 'http://sub.102444.best';
 const API_LIST = 'https://gdoy.top/api/v2/circle/circleArticle/queryUserArticleListPageV2';
 const API_INFO = 'https://gdoy.top/api/v2/circle/circle/getCircleIntroduceByCircleUidV22?uid=';
 
@@ -594,6 +603,8 @@ function ghPullBackup() {
     try {
       const txt = base64ToUtf8(info.content);
       const data = JSON.parse(txt);
+      if (data && data.staticPushKey) setRawPref(STATIC_PUSH_KEY, data.staticPushKey);
+      if (data && data.staticSubUrl) setRawPref(STATIC_SUB_URL_PREF, data.staticSubUrl);
       const pubObj = data && data.published && Array.isArray(data.published.groups) ? data.published
         : (data && Array.isArray(data.groups) ? { updatedAt: Date.now(), groups: data.groups } : null);
       if (pubObj) {
@@ -605,7 +616,9 @@ function ghPullBackup() {
           });
           setPref(CACHE_KEY, data.cache);
         }
-        return { ok: true, groupCount: pubObj.groups.length, cacheCount: data.cache ? Object.keys(data.cache).length : 0 };
+        const pullRes = { ok: true, groupCount: pubObj.groups.length, cacheCount: data.cache ? Object.keys(data.cache).length : 0 };
+        // 从备份恢复后，如果备份带静态配置，顺手把当前恢复的订阅也同步到静态文件，保持一致
+        return pushStaticSubToServer(buildM3UFromSub(pubObj)).then(sr => { pullRes.staticSub = sr; return pullRes; }).catch(() => pullRes);
       }
       return { ok: false, error: '备份文件格式无法识别' };
     } catch (e) {
@@ -874,6 +887,8 @@ function renderAdminPage(qObj) {
     publishedGroups: (published.groups || []).length,
     publishedItems: (published.groups || []).reduce((acc, g) => acc + ((g.items || []).length), 0),
     hasToken: hasToken,
+    staticSubUrl: getStaticSubUrl(),
+    hasStaticPushKey: !!getRawPref(STATIC_PUSH_KEY, ''),
     ghRepo: GH_REPO,
     lastUid: lastUid,
     lastPlayedUrl: qObj.lastPlayedUrl || '',
@@ -969,31 +984,105 @@ function handlePublishSub(reqBodyStr) {
       });
     });
 
+    // 安全保护：绝不把空列表（0 个分组）覆盖到已发布订阅与静态订阅，防止误操作清空
+    if (!outGroups.length) {
+      return Promise.resolve({ ok: false, error: '没有可发布的分组（本地缓存中未找到已勾选合集的数据），已保留原订阅不被清空。' });
+    }
+
     const prev = getPref(SUB_KEY, null);
     const published = { updatedAt: Date.now(), groups: outGroups };
     setPref(SUB_KEY, published);
 
     const finishLocal = { ok: true, groupCount: outGroups.length, itemCount: totalItems, time: published.updatedAt, prevTime: prev ? prev.updatedAt : 0 };
+    const m3uText = buildM3UFromSub(published);
 
-    if (body.autoSyncGitHub) {
-      return ghPushBackup(buildBackupJson()).then(gh => {
-        finishLocal.gh = gh;
-        return finishLocal;
-      }).catch(e => {
-        finishLocal.gh = { ok: false, error: String(e) };
-        return finishLocal;
-      });
-    }
-    return Promise.resolve(finishLocal);
+    const pStatic = body.skipStaticSync ? Promise.resolve({ ok: false, error: '已跳过' }) : pushStaticSubToServer(m3uText);
+    const pGh = body.autoSyncGitHub ? ghPushBackup(buildBackupJson()).catch(e => ({ ok: false, error: String(e) })) : Promise.resolve(null);
+
+    return Promise.all([pStatic, pGh]).then(vals => {
+      finishLocal.staticSub = vals[0];
+      finishLocal.staticUrl = getStaticSubUrl();
+      if (vals[1]) finishLocal.gh = vals[1];
+      return finishLocal;
+    }).catch(e => {
+      finishLocal.staticSub = { ok: false, error: String(e) };
+      return finishLocal;
+    });
   } catch (e) {
     return Promise.resolve({ ok: false, error: String(e) });
   }
 }
 
+
+/* 将最新生成的原片 M3U 推送到阿里云静态订阅文件（服务器同步接口） */
+
+/* 若本地尚未保存静态推送密钥，尝试用已存 GitHub Token 从私有备份仓库拉取配置（不在公开代码硬编码密钥） */
+function ensureStaticConfigLoaded() {
+  const curKey = getRawPref(STATIC_PUSH_KEY, '');
+  const curUrl = getRawPref(STATIC_SUB_URL_PREF, '');
+  if (curKey && curUrl) return Promise.resolve({ ok: true });
+  const token = getRawPref(GH_TOKEN_KEY, '');
+  if (!token) return Promise.resolve({ ok: false });
+  const url = 'https://api.github.com/repos/' + GH_REPO + '/contents/' + GH_DATA_PATH + '?ref=main';
+  return fetchJSON(url, 'GET', ghHeaders(token)).then(info => {
+    if (!info || !info.content) return { ok: false };
+    try {
+      const data = JSON.parse(base64ToUtf8(info.content));
+      if (data.staticPushKey) setRawPref(STATIC_PUSH_KEY, data.staticPushKey);
+      if (data.staticSubUrl) setRawPref(STATIC_SUB_URL_PREF, data.staticSubUrl);
+      return { ok: !!(data.staticPushKey && data.staticSubUrl) };
+    } catch (e) { return { ok: false }; }
+  });
+}
+
+function pushStaticSubToServer(m3uText) {
+  if (!getRawPref(STATIC_PUSH_KEY, '') || !getRawPref(STATIC_SUB_URL_PREF, '')) {
+    return ensureStaticConfigLoaded().then(r => {
+      if (!r.ok) return { ok: false, error: '未配置静态订阅同步密钥（请在私有仓库备份恢复或后台设置一次）' };
+      return doPushStaticBody(m3uText);
+    });
+  }
+  return doPushStaticBody(m3uText);
+}
+
+function doPushStaticBody(m3uText) {
+  const apiKey = getRawPref(STATIC_PUSH_KEY, '');
+  if (!apiKey) return Promise.resolve({ ok: false, error: '未配置静态订阅同步密钥' });
+  return new Promise(resolve => {
+    let doneCalled = false;
+    const finish = obj => { if (!doneCalled) { doneCalled = true; resolve(obj); } };
+    const timer = setTimeout(() => finish({ ok: false, error: '推送静态订阅超时' }), 12000);
+    try {
+      $task.fetch({
+        url: PUBLIC_STATIC_PUSH_URL,
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Ye-Key': apiKey },
+        body: m3uText,
+        opts: { redirection: true, 'auto-cookie': false }
+      }).then(res => {
+        clearTimeout(timer);
+        let j = {};
+        try { j = JSON.parse(res.body || '{}'); } catch (e) {}
+        if (Number(res.statusCode) === 200 && j.ok) finish({ ok: true, size: j.size });
+        else finish({ ok: false, error: (j && j.error) || ('HTTP ' + res.statusCode) });
+      }, err => {
+        clearTimeout(timer);
+        finish({ ok: false, error: (err && err.error) ? String(err.error) : String(err) });
+      });
+    } catch (e) {
+      clearTimeout(timer);
+      finish({ ok: false, error: String(e) });
+    }
+  });
+}
+
 function buildBackupJson() {
   return JSON.stringify({
-    version: 2,
+    version: 3,
+    mode: 'original',
     syncedAt: Date.now(),
+    staticPushKey: getRawPref(STATIC_PUSH_KEY, ''),
+    staticSubUrl: getRawPref(STATIC_SUB_URL_PREF, ''),
     published: getPref(SUB_KEY, { updatedAt: 0, groups: [] }),
     cache: getPref(CACHE_KEY, {})
   }, null, 2);
@@ -1094,7 +1183,7 @@ details.card summary{font-weight:700;font-size:13.5px;cursor:pointer}
 <script>
 const INIT = ${jsonStr};
 const META = ${metaJson};
-const FIXED_SUB_URL = '${PAGE_BASE}/sub.m3u';
+const FIXED_SUB_URL = 'http://sub.102444.best/sub.m3u';
 let cards = INIT.list.map(x => Object.assign({}, x));
 let itemsMap = INIT.itemsMap || {};
 let activeTab = 'sub';
@@ -1138,12 +1227,17 @@ function renderSub(){
   let html =
     '<div class="card">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
-        '<div style="font-weight:700;font-size:14px">固定订阅地址（只需填进 SenPlayer 一次）</div>' +
+        '<div style="font-weight:700;font-size:14px">推荐订阅地址（关 QuanX 也能刷新）</div>' +
       '</div>' +
-      '<div class="sub-addr">' + FIXED_SUB_URL + '</div>' +
+      '<div class="sub-addr" id="staticSubUrlBox">' + META.staticSubUrl + '</div>' +
       '<div class="btn-row">' +
-        '<button class="btn soft grow" onclick="copyStr(FIXED_SUB_URL)">复制订阅地址</button>' +
-        '<button class="btn gray grow" onclick="window.location.href=FIXED_SUB_URL">预览订阅内容</button>' +
+        '<button class="btn blue grow" onclick="copyStr(META.staticSubUrl)">复制静态订阅地址</button>' +
+        '<button class="btn soft grow" onclick="syncStaticNow(this)">立即同步静态订阅</button>' +
+      '</div>' +
+      '<div style="margin-top:10px;font-weight:600;font-size:12px;color:var(--sub)">本机临时订阅地址（需开 QuanX）：</div>' +
+      '<div class="sub-addr" style="margin-top:4px;opacity:.85">' + FIXED_SUB_URL + '</div>' +
+      '<div class="btn-row">' +
+        '<button class="btn gray grow" onclick="copyStr(FIXED_SUB_URL)">复制本机地址</button>' +
       '</div>' +
       '<div style="margin-top:9px;font-size:12px;color:var(--sub)">' +
         '当前已发布：<span class="stat-pill">' + META.publishedGroups + ' 个分组 · ' + META.publishedItems + ' 集</span>' +
@@ -1153,7 +1247,7 @@ function renderSub(){
     '<div class="card" style="padding:11px 13px">' +
       '<div class="help" style="margin:0">' +
         '<b>使用提示</b>：把上面的固定地址填进 SenPlayer 的 <b>IPTV 订阅</b>（名称随便填，如「助眠精选」）。<br>' +
-        '以后在下面<b>勾选合集、改分组名、调顺序</b>，点最下面蓝色大按钮「<b>更新到订阅</b>」即可。回 SenPlayer 在订阅页下拉刷新（或重进）就会按新分组显示。<br><b style="color:#248A3D">当前版本已全量使用作者原片直链（MOV/MP4 原码率最高画质），不再使用 MP4-1280 压缩流。</b>' +
+        '在 SenPlayer 的 IPTV 订阅里填上方蓝色的<b>静态订阅地址</b>即可永久使用（关 QuanX 也能刷新）。以后在下面<b>勾选合集、改分组名、调顺序</b>，点最下面蓝色大按钮「<b>更新到订阅</b>」会<b>同时更新本机与服务器上的静态订阅</b>，回 SenPlayer 下拉刷新立即生效。<br><b style="color:#248A3D">当前版本已全量使用作者原片直链（MOV/MP4 原码率最高画质），不再使用 MP4-1280 压缩流。</b>' +
       '</div>' +
     '</div>' +
     '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 2px 9px;font-size:12.5px;color:var(--sub)">' +
@@ -1254,7 +1348,7 @@ function renderPlay() {
     let sUrl = '';
     if (u) {
       sUrl = 'senplayer://x-callback-url/play?url=' + encodeURIComponent(u) + '&name=' + encodeURIComponent(nm);
-      if (window._pBack !== false) sUrl += '&x-success=' + encodeURIComponent('${PAGE_BASE}/');
+      if (window._pBack !== false) sUrl += '&x-success=' + encodeURIComponent((location.protocol + '//' + location.host) || '${PAGE_BASE}/');
     }
     let dUrl = u ? 'senplayer://x-callback-url/download?url=' + encodeURIComponent(u) + '&name=' + encodeURIComponent(nm) : '';
     html += '<div class="ep"><div class="ep-t">' + escHtml(it.t) + '</div><div class="ep-s">时长 ' + fmtDur(it.d) + (u ? '' : ' · 纯文字帖') + '</div>' +
@@ -1328,11 +1422,15 @@ async function doPublish(openAfter) {
       META.publishedItems = res.itemCount;
       dirty = false;
       let msg = '已更新到订阅！' + res.groupCount + ' 个分组 / ' + res.itemCount + ' 集已生效';
+      if (res.staticSub) {
+        if (res.staticSub.ok) msg += '\n静态订阅已同步 ✔（SenPlayer 下拉刷新即可）';
+        else msg += '\n静态订阅同步失败：' + (res.staticSub.error || '');
+      }
       if (res.gh) {
-        if (res.gh.ok) msg += '（已备份 GitHub ' + res.gh.commit + '）';
+        if (res.gh.ok) msg += '（GitHub 已备份 ' + res.gh.commit + '）';
         else msg += '（GitHub 备份失败：' + (res.gh.error || '网络') + '）';
       }
-      toast(msg, 3600);
+      toast(msg, 4200);
       renderSub();
       if (openAfter) {
         // 给 toast 一点时间显示
@@ -1354,6 +1452,16 @@ window.saveGhToken = async function() {
   const r = await postJSON('/api/gh/token', { token: val });
   if (r && r.ok) { META.hasToken = true; toast('Token 已保存到圈叉本地'); renderSub(); }
   else toast('保存失败');
+};
+window.syncStaticNow = async function(btn) {
+  const orig = btn.textContent;
+  btn.textContent = '同步中…';
+  try {
+    const r = await postJSON('/api/static/sync', {});
+    if (r && r.ok) toast('已同步到服务器静态订阅！去 SenPlayer 下拉刷新即可', 3200);
+    else toast('同步失败：' + ((r && r.error) || '未知错误'), 3600);
+  } catch (e) { toast('同步请求失败：' + e, 3200); }
+  btn.textContent = orig;
 };
 window.manualPushGh = async function() {
   toast('正在备份到 GitHub 私有仓库…', 6000);
@@ -1392,9 +1500,9 @@ renderSub();
 (async function main() {
   const exec = (typeof $environment !== 'undefined' && $environment && $environment.executor) || '';
   const reqUrl = (typeof $request !== 'undefined' && $request && $request.url) || '';
-  const isYePage = reqUrl.indexOf('://ye.github.io/') !== -1;
+  const isSubDomainPage = reqUrl.indexOf('://' + ADMIN_SUB_DOMAIN + '/') !== -1 || reqUrl.indexOf('://' + ADMIN_SUB_DOMAIN + '?') !== -1;
 
-  if (exec === 'rewrite-echo-response' || exec === 'rewrite-analyze-echo-response' || isYePage) {
+  if (exec === 'rewrite-echo-response' || exec === 'rewrite-analyze-echo-response' || isSubDomainPage) {
     const pathFull = ($request && $request.path) || '/';
     const qIdx = pathFull.indexOf('?');
     const pathOnly = qIdx !== -1 ? pathFull.slice(0, qIdx) : pathFull;
@@ -1402,8 +1510,16 @@ renderSub();
     const method = String(($request && $request.method) || 'GET').toUpperCase();
     const bodyStr = ($request && typeof $request.body === 'string') ? $request.body : '';
 
+    // 安全放行：静态订阅文件（48位十六进制密钥.m3u）与服务器同步写入接口，一律直连服务器 Nginx，不经过本机后台逻辑
+    if (isSubDomainPage) {
+      if (/^\/[0-9a-f]{48}\.m3u$/i.test(pathOnly) || pathOnly === '/api/ye-push-sub') {
+        $done({});
+        return;
+      }
+    }
+
     try {
-      // 1) 固定订阅地址：SenPlayer IPTV 每次读取它
+      // 1) 本机实时预览订阅地址（sub.m3u）
       if (pathOnly.indexOf('/sub.m3u') === 0) {
         await renderSubM3U();
         return;
@@ -1455,6 +1571,22 @@ renderSub();
           $done(jsonResponse({ ok: true }));
           return;
         }
+        if (cleanPath === '/api/static/sync') {
+          const st = getPref(SUB_KEY, { updatedAt: 0, groups: [] });
+          if (!st.groups || !st.groups.length) { $done(jsonResponse({ ok: false, error: '当前已发布订阅为空，未覆盖静态文件' })); return; }
+          const r = await pushStaticSubToServer(buildM3UFromSub(st));
+          $done(jsonResponse(r));
+          return;
+        }
+        if (cleanPath === '/api/static/config') {
+          try {
+            const cfg = JSON.parse(bodyStr || '{}');
+            if (cfg.key) setRawPref(STATIC_PUSH_KEY, String(cfg.key).trim());
+            if (cfg.url) setRawPref(STATIC_SUB_URL_PREF, String(cfg.url).trim());
+            $done(jsonResponse({ ok: true, url: getStaticSubUrl() }));
+          } catch (e) { $done(jsonResponse({ ok: false, error: String(e) })); }
+          return;
+        }
         if (cleanPath === '/api/orig/migrate') {
           const r = await ensureStoredOriginalsOnline(25000);
           $done(jsonResponse({ ok: true, converted: r.changed, remainMp4_1280: r.remain }));
@@ -1471,7 +1603,6 @@ renderSub();
       if (qObj.refresh === '1') {
         await handlePageRefresh({ c: qObj.c || getPref(LAST_KEY, '') });
       }
-      // 若缓存中还有未解析为原片的转码地址，打开后台时自动补全（最多 22 秒，保证单集快播也是原片）
       await ensureStoredOriginalsOnline(qObj.nomig === '1' ? 0 : 22000);
       $done(renderAdminPage(qObj));
       return;

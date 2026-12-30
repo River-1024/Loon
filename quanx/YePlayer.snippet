@@ -1,14 +1,21 @@
-# 煮面音声 · 合集订阅管理后台 & SenPlayer（Quantumult X 重写订阅 v7 · 全原片直链版）
+# 煮面音声 · 合集订阅管理后台 & SenPlayer（Quantumult X 重写订阅 v8 · sub 域名统一版）
 # 使用方法：
-#   1. 一键添加或手动引用本订阅（需开启 QuanX 隧道与 MitM 证书）。
-#   2. 浏览器/Safari 打开管理后台 http://ye.github.io/ （或进 App 合集点通知直达）。
-#   3. 在 SenPlayer → IPTV → 添加订阅里只填一次固定地址：http://ye.github.io/sub.m3u
-#   4. 以后在后台网页勾选合集、分组、命名，点「更新到订阅」即可自动同步到 SenPlayer 分组列表。
+#   1. 开着 QuanX 时，浏览器打开管理后台：http://sub.102444.best/
+#      （无需 MITM 解密，直接用 HTTP 本地拦截；关闭 QuanX 访问该地址会显示订阅运行状态页）
+#   2. 在 SenPlayer → IPTV 订阅里填静态订阅地址（https://sub.102444.best/<密钥>.m3u，后台顶部可复制）。
+#   3. 在后台网页勾选合集、分组、命名，点「更新到订阅」会同时更新本机与服务器上的静态订阅。
 
-hostname = gdoy.top, ye.github.io
+# 刻意只保留 gdoy.top 在 MITM 列表中：sub.102444.best 不做 HTTPS 解密，
+# 保证 SenPlayer 在开着 QuanX 或关掉 QuanX 时用 https://sub.102444.best/...m3u 拉取静态订阅时，验证的都是阿里云服务器真实证书！
+hostname = gdoy.top
 
-# 本地管理后台与订阅列表服务（script-analyze-echo-response 支持读取 POST 请求体做保存操作）
-^https?://ye\.github\.io/ url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=7a
+# 管理后台（纯 HTTP 本地拦截，无需 MITM）：匹配 sub.102444.best 的根路径、本机预览 sub.m3u 及后台管理 API
+# 注意：静态订阅 /<48位密钥>.m3u 与 /api/ye-push-sub 没有匹配任何规则，始终直连服务器 Nginx！
+^http://sub\.102444\.best/($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8
+^http://sub\.102444\.best/sub\.m3u($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8
+^http://sub\.102444\.best/m3u\.m3u($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8
+^http://sub\.102444\.best/playlist\.m3u($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8
+^http://sub\.102444\.best/api/(publish|gh/|gh-|cache/|cache-|orig/|static/sync|static/key|static/config)($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8
 
 # 进合集时后台自动拉全该合集列表（原样放行不修改 App 界面）
-^https?://gdoy\.top/api/v2/circle/circleArticle/queryUserArticleListPageV2 url script-response-body https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=7a
+^https?://gdoy\.top/api/v2/circle/circleArticle/queryUserArticleListPageV2 url script-response-body https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8
