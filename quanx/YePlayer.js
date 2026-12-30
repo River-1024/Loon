@@ -348,6 +348,47 @@ async function handlePageRefresh(queryObj) {
 }
 
 /* ---------------- 本地 M3U 播放列表（供 SenPlayer IPTV 导入后在播放器内选集） ---------------- */
+/* 分组测试专用：把多个合集合并成一个带 group-title 分组的 M3U */
+function renderGroupsM3U(queryObj) {
+  const cache = getPref(STORE_KEY, {});
+  const allKeys = Object.keys(cache).sort((a, b) => (cache[b].updatedAt || 0) - (cache[a].updatedAt || 0));
+  let uids = [];
+  if (queryObj.c) {
+    uids = String(queryObj.c).split(',').filter(u => u && cache[u]);
+  } else {
+    uids = allKeys.slice(0, 3);
+  }
+  const type = queryObj.t === 'audio' ? 'audio' : 'video';
+  const stamp = new Date().toLocaleString('zh-CN', { hour12: false });
+  const lines = ['#EXTM3U', '# 分组订阅测试（生成时间：' + stamp + '）'];
+
+  uids.forEach(uid => {
+    const pack = cache[uid];
+    if (!pack || !Array.isArray(pack.items)) return;
+    const groupName = String(pack.name || uid).replace(/["\r\n]/g, '').slice(0, 30);
+    // 每组最多取前 40 集用于快速测试加载
+    const items = pack.items.slice(0, 40);
+    items.forEach(it => {
+      const mediaUrl = type === 'audio' ? (it.a || it.v || '') : (it.v || '');
+      if (!mediaUrl) return;
+      const logo = (it.pic || it.rawPic || '').split('?')[0];
+      const logoParam = logo ? ' tvg-logo="' + logo + '"' : '';
+      lines.push('#EXTINF:-1' + logoParam + ' group-title="' + groupName + '",' + String(it.t || '').replace(/\s+/g, ' ').slice(0, 60));
+      lines.push(mediaUrl);
+    });
+  });
+
+  $done({
+    status: 'HTTP/1.1 200 OK',
+    headers: {
+      'Content-Type': 'audio/x-mpegurl; charset=utf-8',
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+      'Connection': 'close'
+    },
+    body: lines.join('\n') + '\n'
+  });
+}
+
 function renderM3U(queryObj) {
   const cache = getPref(STORE_KEY, {});
   const uid = String(queryObj.c || getPref(LAST_KEY, '') || '');
@@ -844,6 +885,10 @@ render();
       const qObj = qIdx !== -1 ? parseQueryString(p.slice(qIdx + 1)) : {};
 
       // 1) M3U 播放列表接口（供 SenPlayer IPTV 订阅拉取）
+      if (p.indexOf('/groups.m3u') === 0) {
+        renderGroupsM3U(qObj);
+        return;
+      }
       if (p.indexOf('/m3u.m3u') === 0 || p.indexOf('/playlist.m3u') === 0) {
         renderM3U(qObj);
         return;
