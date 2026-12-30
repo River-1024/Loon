@@ -206,15 +206,17 @@ async function handleCircleList(doneOnce) {
 
     $notify('煮面音声 · 正在同步合集', 'ID ' + circleUid + '（共 ' + (data.total || list.length) + ' 条）', '正在拉取并上传到云端后台…', { 'open-url': ADMIN_URL });
 
-    // Pull full list & circle info in parallel
-    const listP = (list.length >= Number(data.total || list.length))
-      ? Promise.resolve(list)
-      : pullAllPages(circleUid, { total: data.total, circleUserId, userId }, baseHeaders);
-    const infoP = fetchJSON('https://gdoy.top/api/v2/circle/circle/getCircleIntroduceByCircleUidV22?uid=' + encodeURIComponent(circleUid), 'GET', baseHeaders);
-    const pushKeyP = ensurePushKey();
-
-    const results = await Promise.all([listP, infoP, pushKeyP]);
-    const merged = (results[0] && results[0].length) ? results[0] : list;
+    // 手机端不做分页拉全（交由服务器云端 1~3 秒拉全），此处只并发拿合集简介与推送密钥，超 2 秒也立即推送不等待！
+    const infoP = Promise.race([
+      fetchJSON('https://gdoy.top/api/v2/circle/circle/getCircleIntroduceByCircleUidV22?uid=' + encodeURIComponent(circleUid), 'GET', baseHeaders),
+      new Promise(r => setTimeout(() => r({ json: null }), 1800))
+    ]);
+    const pushKeyP = Promise.race([
+      ensurePushKey(),
+      new Promise(r => setTimeout(() => r(''), 1800))
+    ]);
+    const results = await Promise.all([Promise.resolve(list), infoP, pushKeyP]);
+    const merged = list;
     const infoData = Object.assign({ circleName: '', privilegeUid: list[0].privilegeUid || '' }, (results[1] && results[1].json && results[1].json.data) ? results[1].json.data : {});
     const pushKey = results[2];
 
