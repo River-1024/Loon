@@ -18,7 +18,7 @@ const admin = 'https://sub.102444.best/';
       if (last.uid === uid && Date.now() - last.time < 10000) return;
     } catch (_) {}
     const reply = await Promise.race([
-      $task.fetch({url: admin + 'api/id-report', method:'POST', headers:{'Content-Type':'application/json','X-Ye-Report-Key':key}, body:JSON.stringify({id:uid}), opts:{redirection:false}}),
+      $task.fetch({url: 'http://8.148.76.137/api/id-report', method:'POST', headers:{'Content-Type':'application/json','X-Ye-Report-Key':key}, body:JSON.stringify({id:uid}), opts:{redirection:false}}),
       new Promise(resolve => {timer = setTimeout(() => resolve(null), 3000);})
     ]);
     if (!reply || Number(reply.statusCode) !== 200 || !JSON.parse(reply.body || '{}').ok) throw new Error('upload');
