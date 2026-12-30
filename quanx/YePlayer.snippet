@@ -11,11 +11,11 @@ hostname = gdoy.top
 
 # 管理后台（纯 HTTP 本地拦截，无需 MITM）：匹配 sub.102444.best 的根路径、本机预览 sub.m3u 及后台管理 API
 # 注意：静态订阅 /<48位密钥>.m3u 与 /api/ye-push-sub 没有匹配任何规则，始终直连服务器 Nginx！
-^http://sub\.102444\.best/($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8
-^http://sub\.102444\.best/sub\.m3u($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8
-^http://sub\.102444\.best/m3u\.m3u($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8
-^http://sub\.102444\.best/playlist\.m3u($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8
-^http://sub\.102444\.best/api/(publish|gh/|gh-|cache/|cache-|orig/|static/sync|static/key|static/config)($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8
+^http://sub\.102444\.best/($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8a
+^http://sub\.102444\.best/sub\.m3u($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8a
+^http://sub\.102444\.best/m3u\.m3u($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8a
+^http://sub\.102444\.best/playlist\.m3u($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8a
+^http://sub\.102444\.best/api/(publish|gh/|gh-|cache/|cache-|orig/|static/sync|static/key|static/config)($|\?) url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8a
 
 # 进合集时后台自动拉全该合集列表（原样放行不修改 App 界面）
-^https?://gdoy\.top/api/v2/circle/circleArticle/queryUserArticleListPageV2 url script-response-body https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8
+^https?://gdoy\.top/api/v2/circle/circleArticle/queryUserArticleListPageV2 url script-response-body https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=8a
