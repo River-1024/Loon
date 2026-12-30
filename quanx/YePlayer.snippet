@@ -1,14 +1,14 @@
-# 煮面音声 · 合集一键选集跳 SenPlayer（Quantumult X 重写订阅）
+# 煮面音声 · 合集订阅管理后台 & SenPlayer（Quantumult X 重写订阅 v6）
 # 使用方法：
-#   1. 点「一键添加」链接，或在 QuanX → 设置 → 重写 → 引用资源 → 添加远程资源 粘贴下方 Raw 地址。
-#   2. 确保 Quantumult X 的 MitM 证书已开启（首页小火箭/牛图标运行中，MitM 开关打开）。
-#   3. 打开「煮面音声」App → 进入任意合集页面 → 等待约 1~3 秒弹出圈叉通知 → 点击通知选集。
-#   4. 不点通知也可直接在 Safari 访问 http://ye.github.io/ 查看已抓到的合集。
+#   1. 一键添加或手动引用本订阅（需开启 QuanX 隧道与 MitM 证书）。
+#   2. 浏览器/Safari 打开管理后台 http://ye.github.io/ （或进 App 合集点通知直达）。
+#   3. 在 SenPlayer → IPTV → 添加订阅里只填一次固定地址：http://ye.github.io/sub.m3u
+#   4. 以后在后台网页勾选合集、分组、命名，点「更新到订阅」即可自动同步到 SenPlayer 分组列表。
 
 hostname = gdoy.top, ye.github.io
 
-# 本地选集页：由脚本直接在本机生成 HTML，不走外网
-^https?://ye\.github\.io/ url script-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=5
+# 本地管理后台与订阅列表服务（script-analyze-echo-response 支持读取 POST 请求体做保存操作）
+^https?://ye\.github\.io/ url script-analyze-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=6
 
-# 进合集时拦截文章列表响应，后台拉全并发送选集通知（不修改 App 原有响应）
-^https?://gdoy\.top/api/v2/circle/circleArticle/queryUserArticleListPageV2 url script-response-body https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=5
+# 进合集时后台自动拉全该合集列表（原样放行不修改 App 界面）
+^https?://gdoy\.top/api/v2/circle/circleArticle/queryUserArticleListPageV2 url script-response-body https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js#v=6
