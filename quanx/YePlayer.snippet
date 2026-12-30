@@ -1,0 +1,14 @@
+# 煮面音声 · 合集一键选集跳 SenPlayer（Quantumult X 重写订阅）
+# 使用方法：
+#   1. 点「一键添加」链接，或在 QuanX → 设置 → 重写 → 引用资源 → 添加远程资源 粘贴下方 Raw 地址。
+#   2. 确保 Quantumult X 的 MitM 证书已开启（首页小火箭/牛图标运行中，MitM 开关打开）。
+#   3. 打开「煮面音声」App → 进入任意合集页面 → 等待约 1~3 秒弹出圈叉通知 → 点击通知选集。
+#   4. 不点通知也可直接在 Safari 访问 http://ye.github.io/ 查看已抓到的合集。
+
+hostname = gdoy.top, ye.github.io
+
+# 本地选集页：由脚本直接在本机生成 HTML，不走外网
+^http://ye\.github\.io/ url script-echo-response https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js
+
+# 进合集时拦截文章列表响应，后台拉全并发送选集通知（不修改 App 原有响应）
+^https?://gdoy\.top/api/v2/circle/circleArticle/queryUserArticleListPageV2 url script-response-body https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js

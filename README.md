@@ -110,6 +110,21 @@ https://cdn.jsdelivr.net/gh/River-1024/Loon@main/plugins/dev-loopback.plugin
 https://raw.githubusercontent.com/River-1024/Loon/main/rules/Emby.list, tag=Emby, enabled=true
 ```
 
+## 煮面音声 · 合集一键选集跳 SenPlayer（Quantumult X）
+
+在「煮面音声」App 里点开任意合集（含未解锁），QuanX 自动在后台拉全所有集数并弹出通知；点击通知打开本机选集页，支持 **视频 MP4 / 纯音频 MP3** 切换、搜索、正倒序，一键跳转 **SenPlayer** 播放或下载。
+
+- 脚本：[`quanx/YePlayer.js`](quanx/YePlayer.js)
+- 重写订阅：[`quanx/YePlayer.snippet`](quanx/YePlayer.snippet)
+
+Raw 订阅地址：
+
+```
+https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.snippet
+```
+
+安装后点「煮面音声」进任意合集，看到圈叉通知点进去即可选集；也可在 Safari 收藏 `http://ye.github.io/` 作为直达书签（需保持 Quantumult X 隧道运行）。
+
 ## 文件结构
 
 ```
