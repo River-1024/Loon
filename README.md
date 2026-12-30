@@ -110,9 +110,9 @@ https://cdn.jsdelivr.net/gh/River-1024/Loon@main/plugins/dev-loopback.plugin
 https://raw.githubusercontent.com/River-1024/Loon/main/rules/Emby.list, tag=Emby, enabled=true
 ```
 
-## 煮面音声重写（已停用）
+## 煮面音声 · 合集 ID 上报
 
-不再维护 QuanX 采集。从官方 App 复制合集 ID，粘贴到自己的管理后台手动拉取。已安装的旧规则可在 Quantumult X 中禁用或移除。
+[`quanx/YePlayer.js`](quanx/YePlayer.js) 仅上报合集内部 ID，不上传 App 凭据或列表。请从自己的管理后台复制带独立上报密钥的本地重写规则。旧 `YePlayer.snippet` 不包含规则，不能用来安装新版。
 
 ## 文件结构
 
