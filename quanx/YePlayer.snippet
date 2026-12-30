@@ -1,10 +1,7 @@
-# 煮面音声 · 原片采集推送器（Quantumult X 重写订阅 v9 · 云端采集推送版）
-# 说明：
-#   1. 本订阅只负责「你在 App 里进合集时，自动把列表推送给阿里云服务器」，不再拦截任何本地网页。
-#   2. 管理后台与订阅管理完全在云端：https://sub.102444.best/ （无需打开 QuanX，随时可用）。
-#   3. 在 SenPlayer → IPTV 订阅里填静态订阅地址：https://sub.102444.best/<密钥>.m3u （云端后台首页一键复制）。
+# 煮面音声 · 云端原片采集器（固定地址，不带版本号）
+# 用法：只负责在你进入 App 合集时，自动把列表推送到阿里云服务器（并自动弹通知告诉你同步结果）。
+# 管理后台：请用浏览器打开 https://sub.102444.best/
 
-# 仅保留 gdoy.top 用于采集接口；完全不配置 sub.102444.best，后台与静态订阅均直连服务器真实证书，绝不经过 MITM！
 hostname = gdoy.top
 
-^https?://gdoy\.top/api/v2/circle/circleArticle/queryUserArticleListPageV2 url script-response-body https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js?v=9bareip
+^https?://gdoy\.top/api/v2/circle/circleArticle/queryUserArticleListPageV2 url script-response-body https://raw.githubusercontent.com/River-1024/Loon/main/quanx/YePlayer.js
